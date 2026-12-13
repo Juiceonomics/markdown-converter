@@ -36,10 +36,18 @@ for label, exe in BROWSERS:
             failed.append("%s / %s" % (label, c))
         print("  %-22s %2d PASS  %d FAIL  %s" % (c, p, f, "OK" if ok else "失败"))
 
-    for tool in ("print_check.py", "zoom_print_check.py"):
-        r = subprocess.run([sys.executable, os.path.join(TOOLS, tool)],
-                           capture_output=True, text=True, env=env,
-                           encoding="utf-8", errors="replace", timeout=300)
+    for tool in ("print_check.py", "zoom_print_check.py", "table_print_check.py", "chart_print_check.py"):
+        # 打印类检查内部会重试（headless 打印会静默失败），单次最坏可达数分钟。
+        # 超时必须当作「失败」继续跑下一个，而不是让整个 run_all 崩掉 ——
+        # 之前它在 Edge 上超时，整个套件直接 traceback 退出，后面的检查一项都没跑。
+        try:
+            r = subprocess.run([sys.executable, os.path.join(TOOLS, tool)],
+                               capture_output=True, text=True, env=env,
+                               encoding="utf-8", errors="replace", timeout=600)
+        except subprocess.TimeoutExpired:
+            failed.append("%s / %s（超时）" % (label, tool))
+            print("  %-22s 超时（>600s），已跳过" % tool)
+            continue
         ok = (r.returncode == 0)
         if not ok:
             failed.append("%s / %s" % (label, tool))

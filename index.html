@@ -276,9 +276,17 @@
   .math-block { display: block; text-align: center; margin: 1.1em 0; }
   .math-block .katex-display { margin: 0; }
   .editor blockquote { border-left: 3px solid var(--accent); margin: 1.1em 0; padding: .4em 1.2em; background: var(--accent-soft); color: #374151; border-radius: 0 8px 8px 0; }
-  .editor table { border-collapse: collapse; margin: 1.1em 0; }
+  .editor table { border-collapse: collapse; margin: 1.1em 0; max-width: 100%; }
   .editor th, .editor td { border: 1px solid var(--hairline-strong); padding: 7px 13px; }
   .editor th { background: #F6F3EC; font-weight: 600; }
+  /* 用户手动调过宽度/列宽的表格：固定布局 + 百分比列宽，导出时天然不会超出纸面。
+     百分比是相对「表格宽度」的，所以无论纸面缩放还是换 A3，比例都保持。 */
+  .editor table.folio-table { table-layout: fixed; width: 100%; }
+  .editor table.folio-table th, .editor table.folio-table td { word-break: break-word; overflow-wrap: anywhere; }
+  .editor table.table-overflow { outline: 1.5px dashed #B3392E; outline-offset: 3px; }
+  /* 列宽拖拽时的竖直参考线 */
+  .col-guide { position: fixed; top: 0; bottom: 0; width: 1px; background: var(--accent); z-index: 210; pointer-events: none; }
+  .col-guide[hidden] { display: none !important; }
   .editor img { max-width: 100%; border-radius: 6px; }
   .editor hr { border: none; border-top: 1px solid var(--hairline-strong); margin: 1.6em 0; }
   /* 脚注：[^1] 引用与文末注释区（marked 本身不支持，由 mdToHtml 预处理生成） */
@@ -414,6 +422,10 @@
   .pdf-opts select:hover { border-color: var(--ink-2); }
   .pdf-opts select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .pdf-opt-tip { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .pdf-check { flex: 0 0 auto; padding: 9px 22px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); background: var(--paper); border-top: 1px solid var(--hairline); }
+  .pdf-check.ok { color: #2F6F6B; }
+  .pdf-check.warn { color: #8C5A2B; }
+  .pdf-check b { font-weight: 600; }
   .pdf-page {
     width: 100%; min-height: 500px; max-width: none; margin: 0 auto;
     background: #fff; padding: 30px 38px; border-radius: 2px;
@@ -596,6 +608,31 @@
   .bz-auto[hidden] { display: none !important; }
   .bz-dismiss { border: none; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 2px; }
   .bz-dismiss:hover { color: var(--ink); }
+  /* 表格工具条：在编辑器里点进表格时出现 */
+  .table-bar { bottom: 126px; }
+  .table-bar .bz-msg { white-space: nowrap; }
+  .table-bar .bz-acts button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* 图表制作 */
+  .chart-modal { width: min(820px, calc(100vw - 40px)); max-height: 88vh; }
+  .chart-body { padding: 16px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .chart-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; }
+  .chart-controls label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
+  .chart-controls input[type="text"], .chart-controls select {
+    flex: 1; min-width: 0; font-family: var(--font-ui); font-size: 12.5px;
+    padding: 6px 8px; border: 1px solid var(--hairline-strong); border-radius: 6px; background: var(--paper); color: var(--ink);
+  }
+  .chart-check { justify-content: flex-start; }
+  .chart-check input { accent-color: var(--accent); }
+  .chart-data-label { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
+  .chart-data { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; padding: 10px 12px; border: 1px solid var(--hairline-strong); border-radius: 8px; background: var(--paper); color: var(--ink); resize: vertical; }
+  .chart-preview-wrap { border: 1px solid var(--hairline); border-radius: 10px; background: #fff; padding: 8px; min-height: 230px; display: flex; align-items: center; justify-content: center; }
+  .chart-preview-wrap svg { width: 100%; height: auto; display: block; }
+  .chart-error { color: #B3392E; font-size: 12.5px; min-height: 16px; }
+  .chart-tip { font-size: 12px; color: var(--muted); }
+  .chart-from-table { font-size: 12px; padding: 5px 10px; border-radius: 6px; }
+  .editor img.folio-chart { max-width: 100%; height: auto; cursor: zoom-in; }
+  @media (max-width: 760px) { .chart-controls { grid-template-columns: 1fr; } .table-bar { bottom: 132px; max-width: 96vw; } }
 
   .focus-card { background: var(--sheet); border-radius: 16px; box-shadow: 0 1px 2px rgba(27,26,23,.04), 0 16px 44px rgba(27,26,23,.09); padding: 28px 30px; }
   .focus-big { font-family: var(--font-display); font-size: 58px; font-weight: 600; text-align: center; color: var(--ink); letter-spacing: .01em; margin-bottom: 20px; }
@@ -744,7 +781,7 @@
     .toprule, header.masthead, .tabbar, .docbar, .toolbar, footer.statusbar, .tooltip,
     .annot-sidebar, .nav-pane, .sel-bar, .dd, .modal-backdrop, .toast, .drop-overlay,
     .global-search, .ctx-menu, #history-import-input,
-    .zip-tool, .lib-tool, .map-tool, .focus-tool, .split-tool, .beautify-bar { display: none !important; }
+    .zip-tool, .lib-tool, .map-tool, .focus-tool, .split-tool, .beautify-bar, .col-guide { display: none !important; }
     .workspace, .stage { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; background: #fff !important; }
     .editor {
       display: block !important; max-width: none !important; width: 100% !important;
@@ -845,6 +882,7 @@
         <button data-bz-auto="1" id="bz-auto-toggle">粘贴导入时自动套用</button>
       </div>
     </div>
+    <button id="btn-chart" class="ghost" data-tip="插入图表" data-tip-desc="用 CSV / 表格数据生成折线图、柱状图、散点图，插入文档后可双击重新编辑">图表</button>
     <button id="btn-source" class="ghost" data-tip="Markdown 源码" data-tip-desc="查看/编辑源码；颜色字号会以内联 HTML 保留">源码</button>
     <button id="btn-translate-settings" class="ghost" data-tip="翻译设置" data-tip-desc="配置翻译引擎（免费 MyMemory / DeepL / LLM）">⚙</button>
     <button id="btn-clean-emoji" class="ghost" data-tip="清理表情" data-tip-desc="一键删除文档里的 emoji 表情和装饰图标（先预览再确认）">清理</button>
@@ -1221,6 +1259,63 @@
   <span class="bz-acts"><button id="clear-undo" class="primary">撤销清空</button></span>
   <button class="bz-dismiss" id="clear-dismiss" aria-label="关闭提示条">×</button>
 </div>
+<div class="beautify-bar table-bar" id="table-bar" hidden>
+  <span class="bz-msg" id="table-msg">表格</span>
+  <span class="bz-acts">
+    <button id="table-fit" class="primary" title="把表格宽度压到纸面内，列宽按当前比例缩放">适应纸面</button>
+    <button id="table-even" title="所有列平均分配宽度">均分列宽</button>
+    <button id="table-w100" data-w="100" title="表格占纸面 100%">100%</button>
+    <button id="table-w85" data-w="85" title="表格占纸面 85%">85%</button>
+    <button id="table-w70" data-w="70" title="表格占纸面 70%">70%</button>
+    <button id="table-font-minus" title="表格字号减小">A−</button>
+    <button id="table-font-plus" title="表格字号增大">A＋</button>
+    <button id="table-chart" title="用这张表格的数据生成图表">生成图表</button>
+  </span>
+  <button class="bz-dismiss" id="table-dismiss" aria-label="关闭表格工具条">×</button>
+</div>
+<div class="col-guide" id="col-guide" hidden></div>
+
+<div class="modal-backdrop" id="chart-modal" hidden>
+  <div class="modal chart-modal" role="dialog" aria-modal="true" aria-labelledby="chart-modal-title">
+    <div class="modal-head">
+      <div class="modal-title" id="chart-modal-title">插入图表</div>
+      <span class="modal-hint">先在文档里选中要替换的那段文字，再点插入</span>
+      <button class="modal-close" id="chart-close" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body chart-body">
+      <div class="chart-controls">
+        <label>类型
+          <select id="chart-type">
+            <option value="line">折线图</option>
+            <option value="bar">柱状图</option>
+            <option value="scatter">散点图</option>
+            <option value="area">面积图</option>
+          </select>
+        </label>
+        <label>标题 <input type="text" id="chart-title-input" placeholder="可留空"></label>
+        <label>X 轴 <input type="text" id="chart-xlabel" placeholder="如：月份"></label>
+        <label>Y 轴 <input type="text" id="chart-ylabel" placeholder="如：金额（万元）"></label>
+        <label>宽度 <select id="chart-width"><option value="100">整页宽</option><option value="75">75%</option><option value="50">50%</option></select></label>
+        <label class="chart-check"><input type="checkbox" id="chart-grid" checked> 网格线</label>
+        <label class="chart-check"><input type="checkbox" id="chart-points" checked> 数据点</label>
+        <label class="chart-check"><input type="checkbox" id="chart-values"> 显示数值</label>
+        <button id="chart-from-table" class="outline chart-from-table">从光标所在表格读取</button>
+      </div>
+      <label class="chart-data-label" for="chart-data">数据（CSV / 从 Excel 直接粘贴；第一行表头，第一列是 X）</label>
+      <textarea class="chart-data" id="chart-data" rows="7" spellcheck="false" placeholder="月份,销售额,成本
+1月,120,80
+2月,150,90
+3月,140,86"></textarea>
+      <div class="chart-preview-wrap"><div id="chart-preview"></div></div>
+      <div class="chart-error" id="chart-error"></div>
+      <div class="chart-tip">图表会以高清 PNG 插入正文，导出 PDF / Word 都不会变形；双击图可重新编辑数据。</div>
+    </div>
+    <div class="modal-foot">
+      <button id="chart-insert" class="primary">插入到文档</button>
+      <button id="chart-cancel">取消</button>
+    </div>
+  </div>
+</div>
 
 <footer class="statusbar">
   <span id="status">0 字符 · 0 词 · 富文本</span>
@@ -1279,6 +1374,7 @@
     <div class="modal-body pdf-body">
       <div class="pdf-page" id="pdf-preview"></div>
     </div>
+    <div class="pdf-check" id="pdf-check"></div>
     <div class="pdf-opts">
       <label>纸张
         <select id="pdf-opt-page">
@@ -1641,6 +1737,17 @@
       return '\n\n' + defs.join('\n') + '\n\n';
     }
   });
+  // 用户手动调过列宽的表格：Markdown 表格语法存不下宽度，转成干净的内联 HTML，
+  // 这样切一次源码再回来，列宽/整表宽度都还在。
+  turndownService.addRule('keepSizedTable', {
+    filter: (node) => node.nodeName === 'TABLE' && node.getAttribute && node.getAttribute('data-folio-table') === '1',
+    replacement: (content, node) => '\n\n' + sizedTableHtml(node) + '\n\n'
+  });
+  // 图表同理：data-chart 里存着原始数据，转成普通 ![](...) 会只剩图片、不能再编辑
+  turndownService.addRule('keepChartImage', {
+    filter: (node) => node.nodeName === 'IMG' && node.classList && node.classList.contains('folio-chart'),
+    replacement: (content, node) => '\n\n' + node.outerHTML + '\n\n'
+  });
 
   document.execCommand('styleWithCSS', false, false);
 
@@ -1910,6 +2017,8 @@
   }
   function restoreSelection() {
     if (!savedRange) return false;
+    // 内容可能已被整体替换（换文档 / 恢复历史），旧选区会指向不在 DOM 里的节点
+    if (!editor.contains(savedRange.commonAncestorContainer)) { savedRange = null; return false; }
     const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(savedRange);
@@ -1955,8 +2064,10 @@
   function applyZoom() {
     zoomStage.style.setProperty('--folio-zoom', zoomLevel);
     zoomResetBtn.textContent = Math.round(zoomLevel * 100) + '%';
-    // 纸面宽窄变了，原来放得下的公式可能放不下了（反之亦然）
+    // 纸面宽窄变了，原来放得下的公式/表格可能放不下了（反之亦然）
     try { refreshMathOverflow(null, true); } catch (e) {}
+    try { refreshTableOverflow(editor); } catch (e) {}
+    try { refreshTableBar(); } catch (e) {}
   }
   function setZoom(z) {
     const next = clampZoom(z);
@@ -1992,7 +2103,11 @@
   let mathResizeTimer = 0;
   window.addEventListener('resize', () => {
     clearTimeout(mathResizeTimer);
-    mathResizeTimer = setTimeout(() => { try { refreshMathOverflow(null, true); } catch (e) {} }, 200);
+    mathResizeTimer = setTimeout(() => {
+      try { refreshMathOverflow(null, true); } catch (e) {}
+      try { refreshTableOverflow(editor); } catch (e) {}
+      try { refreshTableBar(); } catch (e) {}
+    }, 200);
   });
   // KaTeX 的字体是本地异步加载的：字体到位后公式宽度会变，必须重量一次
   if (document.fonts && document.fonts.ready) {
@@ -2219,6 +2334,8 @@
       btnSource.textContent = 'Markdown 源码';
     }
     updateStatus();
+    // 源码模式没有表格工具条
+    try { refreshTableBar(); } catch (e) {}
   }
   btnSource.addEventListener('click', () => setMode(mode === 'wysiwyg' ? 'source' : 'wysiwyg'));
 
@@ -2341,6 +2458,16 @@
     // 导入即留档：即使之后一直没保存，也能从「历史」里找回这次导入的内容。
     // 空格内容会被 saveToHistory 自身的空内容判断跳过；重复内容由它的去重跳过。
     saveToHistory();
+    // AI 给的 Markdown 常见宽表：导入后主动告诉用户哪里超宽、怎么改
+    if (html && html.indexOf('<table') > -1) {
+      setTimeout(() => {
+        try {
+          refreshTableOverflow(editor);
+          const n = editor.querySelectorAll('table.table-overflow').length;
+          if (n) showToast('检测到 ' + n + ' 个表格比纸面宽：点进表格可用「适应纸面」', 5000);
+        } catch (e) {}
+      }, 350);
+    }
   }
   function htmlHasContent(html) {
     if (!html) return false;
@@ -5102,6 +5229,8 @@
     refreshBeautifyBar();
     // 缩放控件在状态栏里，而状态栏在所有视图下都常驻，必须显式随视图隐藏
     refreshZoomCtl();
+    // 表格工具条只在编辑器视图出现
+    try { refreshTableBar(); } catch (e) {}
     // 小屏抽屉导航不跨视图残留
     if (isNarrowScreen()) closeNav();
   }
@@ -5960,6 +6089,8 @@
     renderAnnots(annotSidebarList, '还没有批注');
     // 内容刚换过：这时候量最准，也不会有「先闪一下滚动条再消失」
     try { refreshMathOverflow(null, true); } catch (e) {}
+    try { refreshTableOverflow(editor); } catch (e) {}
+    try { refreshTableBar(); } catch (e) {}
   }
 
   function handleAnnotClick(e) {
@@ -6200,9 +6331,22 @@
             const ext = m[1].toLowerCase();
             if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'gif') {
               const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
-              const width = parseFloat(node.getAttribute('width')) || 300;
-              const height = parseFloat(node.getAttribute('height')) || 120;
-              out.push(new Paragraph({ children: [new ImageRun({ data: bytes, transformation: { width, height }, type: ext })] }));
+              // 图片可能只写了 style="width:75%"（图表就是这样），必须换算成像素，
+              // 否则 Word 里所有图都会被压成 300×120。
+              // 这里的节点在离屏 DOM 里，量不到 rect，只能按纸面 840px 估算。
+              const st = parseInlineStyle(node.getAttribute('style'));
+              let width = parseFloat(node.getAttribute('width')) || 0;
+              if (!width && st.width) {
+                if (/%$/.test(st.width)) width = Math.round((parseFloat(st.width) || 100) / 100 * 760);
+                else width = parseFloat(st.width) || 0;
+              }
+              if (!width) width = 300;
+              const isChart = node.classList && node.classList.contains('folio-chart');
+              let height = parseFloat(node.getAttribute('height')) ||
+                (isChart ? Math.round(width * 400 / 720) : Math.round(width * 0.4));
+              // docx 的 ImageRun 只认 jpg，不认 jpeg
+              const type = ext === 'jpeg' ? 'jpg' : ext;
+              out.push(new Paragraph({ children: [new ImageRun({ data: bytes, transformation: { width, height }, type: type })] }));
             }
           } catch (e) {}
         }
@@ -6625,6 +6769,7 @@ ${bodyHtml}
   Object.keys(pdfOptEls).forEach(k => pdfOptEls[k].addEventListener('change', () => {
     savePdfOpts();
     syncPdfPreview();
+    try { refreshPdfCheck(); } catch (e) {}
   }));
   loadPdfOpts();
 
@@ -6717,6 +6862,7 @@ ${bodyHtml}
     // 必须等显示之后再量一次：display:none 时元素的 rect 全是 0，
     // 量出来「没有溢出」，于是长公式不会被装上滚动容器
     try { refreshMathOverflow(pdfPreview, true); } catch (e) {}
+    try { refreshPdfCheck(); } catch (e) {}
     document.getElementById('pdf-close').focus();
   }
   function closePdfModal() { pdfModal.hidden = true; document.getElementById('btn-pdf').focus(); }
@@ -6737,11 +6883,14 @@ ${bodyHtml}
       const m = docById(splitState.mainId) || docById(activeDocId);
       if (m) { editor.innerHTML = m.html; currentFileBase = m.file || null; }
     }
+    // 先把超宽表格压到纸宽、把超长公式缩小，再套导出样式
+    try { preparePrintLayout(); } catch (e) {}
     applyPdfPrintStyle();
     pdfPrintPrevTitle = document.title;
     document.title = deriveBaseName(); // 让打印对话框默认文件名用文档标题
   });
   window.addEventListener('afterprint', () => {
+    try { restorePrintMath(); } catch (e) {}
     restorePdfPrintBackground();
     if (pdfPrintPrevTitle !== null) { document.title = pdfPrintPrevTitle; pdfPrintPrevTitle = null; }
     // 本次导出参数（纸张/边距/字号）不留给下一次 —— 否则用户以为「回到默认」时
@@ -6754,6 +6903,650 @@ ${bodyHtml}
     closePdfModal(); // 弹窗必须关掉再打印；其余准备由 beforeprint 负责
     window.print();
   });
+
+  // ===== 表格：宽度 / 列宽 / 溢出提示 =====
+  // AI 产出的 Markdown 表格经常比纸面宽。这里让用户能直接拖列线、按纸宽适配，
+  // 并把列宽写成**百分比** —— 导出 PDF 时表格天然不会超出纸面，比例也不会变形。
+  const tableBar = document.getElementById('table-bar');
+  const tableMsg = document.getElementById('table-msg');
+  const colGuide = document.getElementById('col-guide');
+  let activeTable = null;
+  let tableBarTimer = 0;
+  let colDrag = null;
+
+  function contentWidthOf(el) {
+    if (!el) return 0;
+    const cs = getComputedStyle(el);
+    return Math.max(0, el.clientWidth - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0));
+  }
+  function editorContentWidth() { return contentWidthOf(editor); }
+  function tableOfNode(node) {
+    const el = node && (node.nodeType === 3 ? node.parentElement : node);
+    return el && el.closest ? el.closest('table') : null;
+  }
+  function activeTableFromSelection() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    const n = sel.anchorNode;
+    if (!n || !editor.contains(n)) return null;
+    return tableOfNode(n);
+  }
+  function tableColWidths(table) {
+    const row = table.rows && table.rows[0];
+    if (!row) return [];
+    return Array.from(row.cells).map(c => c.getBoundingClientRect().width || 0);
+  }
+  function setColPercent(table, col, pct) {
+    const p = Math.max(0, pct);
+    Array.from(table.rows).forEach(row => {
+      const c = row.cells[col];
+      if (c) c.style.width = p.toFixed(2) + '%';
+    });
+  }
+  // 把表格转成「固定布局 + 百分比列宽」。用百分比而不是像素：
+  // 换纸张 / 缩放纸面 / 打印都不会溢出，列宽比例也原样保留。
+  function applyTablePercentLayout(table, tableWidthPct) {
+    if (!table) return;
+    const widths = tableColWidths(table);
+    const total = widths.reduce((a, b) => a + b, 0) || 1;
+    // 表格不可见（编辑器在别的视图里 display:none）时量为 0，
+    // 照常写会把所有列宽写成 0 —— 直接放弃，等可见时再调。
+    if (!widths.length || !widths.some(w => w > 0)) return;
+    table.classList.add('folio-table');
+    table.classList.remove('table-overflow');
+    table.style.tableLayout = 'fixed';
+    table.style.width = (tableWidthPct || 100) + '%';
+    table.setAttribute('data-folio-table', '1');
+    widths.forEach((w, i) => setColPercent(table, i, (w / total) * 100));
+  }
+  function fitTableToPage(table) {
+    if (!table) return;
+    applyTablePercentLayout(table, 100);
+    refreshTableOverflow(editor);
+    refreshTableBar();
+    try { saveDocsState(); } catch (e) {}
+    showToast('表格已按纸面宽度适配');
+  }
+  function evenTableColumns(table) {
+    if (!table) return;
+    const n = table.rows[0] ? table.rows[0].cells.length : 0;
+    if (!n) return;
+    table.classList.add('folio-table');
+    table.style.tableLayout = 'fixed';
+    if (!table.style.width) table.style.width = '100%';
+    table.setAttribute('data-folio-table', '1');
+    for (let i = 0; i < n; i++) setColPercent(table, i, 100 / n);
+    refreshTableOverflow(editor);
+    refreshTableBar();
+    saveDocsState();
+    showToast('已均分列宽');
+  }
+  function setTableWidth(table, pct) {
+    if (!table) return;
+    applyTablePercentLayout(table, pct);
+    refreshTableOverflow(editor);
+    refreshTableBar();
+    saveDocsState();
+  }
+  function tableFontBy(table, delta) {
+    if (!table) return;
+    const cur = parseFloat(getComputedStyle(table).fontSize) || 16;
+    const next = Math.max(9, Math.min(24, Math.round(cur + delta)));
+    table.style.fontSize = next + 'px';
+    refreshTableOverflow(editor);
+    refreshTableBar();
+    saveDocsState();
+  }
+  function refreshTableOverflow(root) {
+    const host = root || editor;
+    if (!host || !host.querySelectorAll) return;
+    const avail = editorContentWidth();
+    host.querySelectorAll('table').forEach(t => {
+      const over = t.getBoundingClientRect().width > avail + 1;
+      t.classList.toggle('table-overflow', over);
+    });
+  }
+  function refreshTableBar() {
+    // 用运行时查找而不是闭包里的 const：applyZoom() 在脚本解析期就会调用本函数，
+    // 那时下面的 const 还处于 TDZ，直接访问会抛 ReferenceError。
+    const bar = document.getElementById('table-bar');
+    if (!bar) return;
+    if (view !== 'editor' || mode !== 'wysiwyg') { bar.hidden = true; activeTable = null; return; }
+    const t = activeTableFromSelection();
+    if (!t || !editor.contains(t)) {
+      // 工具条按钮自己拿到焦点时 selection 会离开表格，别因此把工具条关掉
+      if (document.activeElement && bar.contains(document.activeElement)) return;
+      bar.hidden = true;
+      activeTable = null;
+      return;
+    }
+    activeTable = t;
+    bar.hidden = false;
+    const rows = t.rows.length;
+    const cols = t.rows[0] ? t.rows[0].cells.length : 0;
+    const msg = document.getElementById('table-msg');
+    if (msg) msg.textContent = '表格 ' + cols + ' 列 × ' + rows + ' 行' +
+      (t.classList.contains('table-overflow') ? ' · 超出纸面' : '');
+  }
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(tableBarTimer);
+    tableBarTimer = setTimeout(refreshTableBar, 60);
+  });
+  tableBar.addEventListener('mousedown', (e) => e.preventDefault()); // 保住表格里的选区
+  document.getElementById('table-fit').addEventListener('click', () => fitTableToPage(activeTable));
+  document.getElementById('table-even').addEventListener('click', () => evenTableColumns(activeTable));
+  ['table-w100', 'table-w85', 'table-w70'].forEach(id => {
+    document.getElementById(id).addEventListener('click', (e) => {
+      setTableWidth(activeTable, parseInt(e.currentTarget.dataset.w, 10) || 100);
+    });
+  });
+  document.getElementById('table-font-minus').addEventListener('click', () => tableFontBy(activeTable, -1));
+  document.getElementById('table-font-plus').addEventListener('click', () => tableFontBy(activeTable, 1));
+  document.getElementById('table-chart').addEventListener('click', () => {
+    if (activeTable) openChartModal(activeTable);
+  });
+  document.getElementById('table-dismiss').addEventListener('click', () => {
+    tableBar.hidden = true;
+    activeTable = null;
+  });
+
+  // 拖动列线调列宽：悬停在单元格右边缘 5px 内出现 col-resize，拖动改相邻两列的百分比
+  editor.addEventListener('mousemove', (e) => {
+    if (colDrag) return;
+    const cell = e.target.closest && e.target.closest('td,th');
+    if (!cell || !editor.contains(cell)) { editor.style.cursor = ''; return; }
+    const r = cell.getBoundingClientRect();
+    editor.style.cursor = Math.abs(e.clientX - r.right) <= 5 ? 'col-resize' : '';
+  });
+  editor.addEventListener('mouseleave', () => { if (!colDrag) editor.style.cursor = ''; });
+  editor.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const cell = e.target.closest && e.target.closest('td,th');
+    if (!cell || !editor.contains(cell)) return;
+    const r = cell.getBoundingClientRect();
+    if (Math.abs(e.clientX - r.right) > 5) return;
+    const table = cell.closest('table');
+    if (!table) return;
+    const first = table.rows[0];
+    if (!first || Array.from(first.cells).some(c => c.colSpan > 1)) {
+      showToast('含合并单元格的表格暂不支持拖动列宽');
+      return;
+    }
+    e.preventDefault();
+    applyTablePercentLayout(table);
+    const pcts = Array.from(first.cells).map(c => parseFloat(c.style.width) || 0);
+    colDrag = { table, col: cell.cellIndex, startX: e.clientX, pcts, tableW: table.getBoundingClientRect().width };
+    colGuide.hidden = false;
+    colGuide.style.left = e.clientX + 'px';
+    document.addEventListener('mousemove', onColDragMove);
+    document.addEventListener('mouseup', onColDragEnd);
+  });
+  function onColDragMove(e) {
+    if (!colDrag || !colDrag.tableW) return;
+    const { table, col, startX, pcts, tableW } = colDrag;
+    const n = pcts.length;
+    if (n < 2) return;
+    const dxPct = ((e.clientX - startX) / tableW) * 100;
+    let pct = Math.max(6, Math.min(100 - 6 * (n - 1), pcts[col] + dxPct));
+    const neighbor = col + 1 < n ? col + 1 : col - 1;
+    let npct = pcts[neighbor] - (pct - pcts[col]);
+    if (npct < 6) { npct = 6; pct = pcts[col] + pcts[neighbor] - 6; }
+    setColPercent(table, col, pct);
+    setColPercent(table, neighbor, npct);
+    colGuide.style.left = e.clientX + 'px';
+  }
+  function onColDragEnd() {
+    document.removeEventListener('mousemove', onColDragMove);
+    document.removeEventListener('mouseup', onColDragEnd);
+    colGuide.hidden = true;
+    colDrag = null;
+    editor.style.cursor = '';
+    refreshTableOverflow(editor);
+    refreshTableBar();
+    try { saveDocsState(); } catch (e) {}
+  }
+  // 调过宽度的表格转源码时保留成 HTML（Markdown 表格语法没有列宽）
+  function sizedTableHtml(table) {
+    const clone = table.cloneNode(true);
+    clone.classList.remove('table-overflow');
+    clone.querySelectorAll('.math-inline, .math-block').forEach(el => {
+      el.replaceWith(document.createTextNode(el.getAttribute('data-tex') || el.textContent || ''));
+    });
+    return clone.outerHTML;
+  }
+
+  // ===== 图表：CSV → SVG → 高清 PNG =====
+  const CHART_COLORS = ['#8C5A2B', '#2F6F6B', '#B3392E', '#4A5568', '#C08A2E', '#6B7A8F'];
+  const chartModal = document.getElementById('chart-modal');
+  const chartDataEl = document.getElementById('chart-data');
+  const chartPreviewEl = document.getElementById('chart-preview');
+  const chartErrorEl = document.getElementById('chart-error');
+  let chartEditingImg = null;
+  let chartInsertAfter = null;   // 从表格工具条进入时，图插在这张表后面
+
+  function parseChartNumber(s) {
+    if (s == null) return NaN;
+    const cleaned = String(s)
+      .replace(/[,，\s]/g, '')
+      .replace(/[¥$€£]/g, '')
+      .replace(/%$/, '');
+    if (cleaned === '' || cleaned === '-') return NaN;
+    const v = parseFloat(cleaned);
+    return isFinite(v) ? v : NaN;
+  }
+  function splitChartLine(line, delimiter) {
+    if (delimiter !== ',') return line.split(delimiter).map(s => s.trim().replace(/^"(.*)"$/, '$1'));
+    const out = [];
+    let cur = '', inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inQ) {
+        if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') inQ = false;
+        else cur += ch;
+      } else if (ch === '"') inQ = true;
+      else if (ch === ',') { out.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  }
+  function parseChartData(text) {
+    const lines = String(text || '').trim().split(/\r?\n/).filter(l => l.trim() !== '');
+    if (lines.length < 2) throw new Error('至少需要一行表头和一行数据');
+    const delimiter = lines[0].indexOf('\t') > -1 ? '\t' : (lines[0].indexOf(';') > -1 ? ';' : ',');
+    const rows = lines.map(l => splitChartLine(l, delimiter));
+    const headers = rows[0];
+    if (headers.length < 2) throw new Error('至少需要两列：第一列是 X，后面是数值');
+    const labels = rows.slice(1).map(r => r[0]);
+    const series = [];
+    for (let c = 1; c < headers.length; c++) {
+      series.push({
+        name: headers[c] || ('系列 ' + c),
+        values: rows.slice(1).map(r => parseChartNumber(r[c]))
+      });
+    }
+    if (!series.some(s => s.values.some(v => isFinite(v)))) throw new Error('没有读到有效数值');
+    return { labels, series };
+  }
+  function chartNiceTicks(min, max, count) {
+    if (!(max > min)) max = min + 1;
+    const step0 = (max - min) / Math.max(1, count);
+    const mag = Math.pow(10, Math.floor(Math.log10(step0)));
+    const norm = step0 / mag;
+    const step = mag * (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10);
+    const start = Math.floor(min / step) * step;
+    const end = Math.ceil(max / step) * step;
+    const out = [];
+    for (let v = start; v <= end + step * 1e-9; v += step) out.push(Math.round(v * 1e10) / 1e10);
+    return out;
+  }
+  function chartNum(v) {
+    if (!isFinite(v)) return '';
+    const a = Math.abs(v);
+    if (a >= 100000000) return (v / 100000000).toFixed(a >= 1000000000 ? 0 : 1).replace(/\.0$/, '') + '亿';
+    if (a >= 10000) return (v / 10000).toFixed(a >= 100000 ? 0 : 1).replace(/\.0$/, '') + '万';
+    if (a >= 1) return String(Math.round(v * 100) / 100);
+    return String(Number(v.toPrecision(3)));
+  }
+  function chartSVG(spec) {
+    const W = 720, H = 400;
+    const esc = escapeHtml;
+    const hasTitle = !!spec.title;
+    const m = { l: 66, r: 26, t: hasTitle ? 54 : 30, b: 62 };
+    const iw = W - m.l - m.r;
+    const ih = H - m.t - m.b;
+    const labels = spec.labels;
+    const series = spec.series;
+    const n = labels.length;
+    if (!n) throw new Error('没有数据行');
+    const all = [];
+    series.forEach(s => s.values.forEach(v => { if (isFinite(v)) all.push(v); }));
+    let lo = Math.min(0, ...all);
+    let hi = Math.max(0, ...all);
+    if (!isFinite(lo) || !isFinite(hi) || hi === lo) { lo = Math.min(0, isFinite(lo) ? lo : 0); hi = lo + 1; }
+    if (hi > 0) hi *= 1.08;
+    const ticks = chartNiceTicks(lo, hi, 5);
+    lo = ticks[0]; hi = ticks[ticks.length - 1];
+    const yOf = v => m.t + ih - ((v - lo) / (hi - lo || 1)) * ih;
+    const numericX = n > 1 && labels.every(l => isFinite(parseChartNumber(l)));
+    const xs = numericX ? labels.map(parseChartNumber) : null;
+    let xLo = 0, xHi = n - 1;
+    if (numericX) { xLo = Math.min(...xs); xHi = Math.max(...xs); if (xHi === xLo) xHi = xLo + 1; }
+    const bandW = iw / n;
+    const xOf = i => {
+      if (spec.type === 'bar') return m.l + bandW * (i + 0.5);
+      if (numericX) return m.l + ((xs[i] - xLo) / (xHi - xLo)) * iw;
+      return m.l + (n === 1 ? iw / 2 : (i / (n - 1)) * iw);
+    };
+    let s = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H +
+      '" viewBox="0 0 ' + W + ' ' + H + '" font-family="Inter, \'PingFang SC\', \'Microsoft YaHei\', sans-serif">';
+    if (hasTitle) s += '<text x="' + (W / 2) + '" y="26" text-anchor="middle" font-size="17" font-weight="600" fill="#1B1A17">' + esc(spec.title) + '</text>';
+    ticks.forEach(t => {
+      const yy = yOf(t);
+      if (spec.grid) s += '<line x1="' + m.l + '" y1="' + yy.toFixed(2) + '" x2="' + (m.l + iw) + '" y2="' + yy.toFixed(2) + '" stroke="#E8E2D6" stroke-width="1"/>';
+      s += '<text x="' + (m.l - 10) + '" y="' + (yy + 4).toFixed(2) + '" text-anchor="end" font-size="11" fill="#6B6259">' + esc(chartNum(t)) + '</text>';
+    });
+    s += '<line x1="' + m.l + '" y1="' + m.t + '" x2="' + m.l + '" y2="' + (m.t + ih) + '" stroke="#8A8378" stroke-width="1"/>';
+    s += '<line x1="' + m.l + '" y1="' + (m.t + ih) + '" x2="' + (m.l + iw) + '" y2="' + (m.t + ih) + '" stroke="#8A8378" stroke-width="1"/>';
+    const every = n > 9 ? Math.ceil(n / 9) : 1;
+    for (let i = 0; i < n; i++) {
+      if (i % every !== 0 && i !== n - 1) continue;
+      s += '<text x="' + xOf(i).toFixed(2) + '" y="' + (m.t + ih + 20) + '" text-anchor="middle" font-size="11" fill="#6B6259">' + esc(labels[i]) + '</text>';
+    }
+    if (spec.xlabel) s += '<text x="' + (m.l + iw / 2) + '" y="' + (H - 14) + '" text-anchor="middle" font-size="12" fill="#4A443C">' + esc(spec.xlabel) + '</text>';
+    if (spec.ylabel) s += '<text x="16" y="' + (m.t + ih / 2) + '" text-anchor="middle" font-size="12" fill="#4A443C" transform="rotate(-90 16 ' + (m.t + ih / 2) + ')">' + esc(spec.ylabel) + '</text>';
+    const zeroY = yOf(0);
+    if (spec.type === 'bar') {
+      const group = bandW * 0.72;
+      const barW = group / series.length;
+      series.forEach((ser, si) => {
+        const color = CHART_COLORS[si % CHART_COLORS.length];
+        ser.values.forEach((v, i) => {
+          if (!isFinite(v)) return;
+          const x = m.l + bandW * i + (bandW - group) / 2 + si * barW;
+          const y = yOf(v);
+          const top = Math.min(y, zeroY), h = Math.abs(zeroY - y);
+          s += '<rect x="' + x.toFixed(2) + '" y="' + top.toFixed(2) + '" width="' + Math.max(1, barW - 2).toFixed(2) + '" height="' + Math.max(0.5, h).toFixed(2) + '" fill="' + color + '" rx="2"/>';
+          if (spec.values) s += '<text x="' + (x + barW / 2).toFixed(2) + '" y="' + (top - 5).toFixed(2) + '" text-anchor="middle" font-size="10" fill="#4A443C">' + esc(chartNum(v)) + '</text>';
+        });
+      });
+    } else {
+      series.forEach((ser, si) => {
+        const color = CHART_COLORS[si % CHART_COLORS.length];
+        const pts = ser.values.map((v, i) => isFinite(v) ? [xOf(i), yOf(v)] : null);
+        if (spec.type === 'area') {
+          let seg = [];
+          const flushArea = () => {
+            if (seg.length > 1) {
+              let d = 'M' + seg[0][0].toFixed(2) + ' ' + zeroY.toFixed(2);
+              seg.forEach(p => { d += ' L' + p[0].toFixed(2) + ' ' + p[1].toFixed(2); });
+              d += ' L' + seg[seg.length - 1][0].toFixed(2) + ' ' + zeroY.toFixed(2) + ' Z';
+              s += '<path d="' + d + '" fill="' + color + '" opacity="0.14"/>';
+            }
+            seg = [];
+          };
+          pts.forEach(p => { if (p) seg.push(p); else flushArea(); });
+          flushArea();
+        }
+        let seg = [];
+        const flushLine = () => {
+          if (seg.length > 1) s += '<polyline points="' + seg.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ') + '" fill="none" stroke="' + color + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>';
+          seg = [];
+        };
+        pts.forEach(p => { if (p) seg.push(p); else flushLine(); });
+        flushLine();
+        if (spec.points || spec.type === 'scatter') {
+          pts.forEach(p => {
+            if (p) s += '<circle cx="' + p[0].toFixed(2) + '" cy="' + p[1].toFixed(2) + '" r="' + (spec.type === 'scatter' ? 3.4 : 2.8) + '" fill="#fff" stroke="' + color + '" stroke-width="1.8"/>';
+          });
+        }
+        if (spec.values) {
+          ser.values.forEach((v, i) => {
+            if (!isFinite(v)) return;
+            s += '<text x="' + xOf(i).toFixed(2) + '" y="' + (yOf(v) - 8).toFixed(2) + '" text-anchor="middle" font-size="10" fill="#4A443C">' + esc(chartNum(v)) + '</text>';
+          });
+        }
+      });
+    }
+    if (series.length > 1) {
+      let lx = m.l;
+      const ly = m.t - 12;
+      series.forEach((ser, i) => {
+        const rawName = String(ser.name);
+        const nm = rawName.length > 10 ? rawName.slice(0, 10) + '…' : rawName;
+        s += '<rect x="' + lx + '" y="' + (ly - 8) + '" width="9" height="9" rx="2" fill="' + CHART_COLORS[i % CHART_COLORS.length] + '"/>';
+        s += '<text x="' + (lx + 14) + '" y="' + (ly + 1) + '" font-size="11" fill="#6B6259">' + esc(nm) + '</text>';
+        lx += 32 + nm.length * 12;
+      });
+    }
+    s += '</svg>';
+    return s;
+  }
+  function readChartSpec() {
+    const data = parseChartData(chartDataEl.value);
+    return {
+      type: document.getElementById('chart-type').value,
+      title: document.getElementById('chart-title-input').value.trim(),
+      xlabel: document.getElementById('chart-xlabel').value.trim(),
+      ylabel: document.getElementById('chart-ylabel').value.trim(),
+      width: parseInt(document.getElementById('chart-width').value, 10) || 100,
+      grid: document.getElementById('chart-grid').checked,
+      points: document.getElementById('chart-points').checked,
+      values: document.getElementById('chart-values').checked,
+      labels: data.labels,
+      series: data.series
+    };
+  }
+  function updateChartPreview() {
+    try {
+      const spec = readChartSpec();
+      chartPreviewEl.innerHTML = chartSVG(spec);
+      chartErrorEl.textContent = '';
+      return spec;
+    } catch (e) {
+      chartPreviewEl.innerHTML = '';
+      chartErrorEl.textContent = e && e.message ? e.message : String(e);
+      return null;
+    }
+  }
+  function specToCsv(spec) {
+    const head = ['X'].concat(spec.series.map(s => s.name));
+    const rows = spec.labels.map((l, i) => [l].concat(spec.series.map(s => {
+      const v = s.values[i];
+      return isFinite(v) ? String(v) : '';
+    })));
+    return [head].concat(rows).map(r => r.map(c => {
+      const t = String(c);
+      return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+    }).join(',')).join('\n');
+  }
+  function chartCsvFromTable(table) {
+    const rows = Array.from(table.rows).map(r => Array.from(r.cells).map(c => (c.textContent || '').replace(/\s+/g, ' ').trim()));
+    return rows.map(r => r.map(cell => /[",\n]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell).join(',')).join('\n');
+  }
+  const CHART_SAMPLE = '月份,销售额,成本\n1月,120,80\n2月,150,90\n3月,140,86\n4月,180,102\n5月,210,118\n6月,240,130';
+  function openChartModal(table) {
+    // 源码模式下编辑器是隐藏的，直接插会插进看不见的 DOM；先切回富文本
+    if (mode === 'source') setMode('wysiwyg');
+    chartEditingImg = null;
+    chartInsertAfter = table || null;
+    document.getElementById('chart-modal-title').textContent = '插入图表';
+    document.getElementById('chart-insert').textContent = '插入到文档';
+    if (table) chartDataEl.value = chartCsvFromTable(table);
+    else if (!chartDataEl.value.trim()) chartDataEl.value = CHART_SAMPLE;
+    // 记住正文里选中的那段文字：插入时直接替换它（用户要的「图表替换文字」）。
+    // 先清空旧的 savedRange，否则上一次留下的选区会让新图插到别处。
+    savedRange = null;
+    if (!table) { try { saveSelection(); } catch (e) {} }
+    chartModal.hidden = false;
+    updateChartPreview();
+    chartDataEl.focus();
+  }
+  function openChartForEdit(img) {
+    let spec = null;
+    try { spec = JSON.parse(img.getAttribute('data-chart') || 'null'); } catch (e) {}
+    if (!spec) { showToast('这张图没有可编辑的数据'); return; }
+    chartEditingImg = img;
+    document.getElementById('chart-modal-title').textContent = '编辑图表';
+    document.getElementById('chart-insert').textContent = '更新图表';
+    document.getElementById('chart-type').value = spec.type || 'line';
+    document.getElementById('chart-title-input').value = spec.title || '';
+    document.getElementById('chart-xlabel').value = spec.xlabel || '';
+    document.getElementById('chart-ylabel').value = spec.ylabel || '';
+    document.getElementById('chart-width').value = String(spec.width || 100);
+    document.getElementById('chart-grid').checked = spec.grid !== false;
+    document.getElementById('chart-points').checked = spec.points !== false;
+    document.getElementById('chart-values').checked = !!spec.values;
+    chartDataEl.value = specToCsv(spec);
+    chartModal.hidden = false;
+    updateChartPreview();
+  }
+  function svgToPng(svg, w, h, scale) {
+    return new Promise((resolve, reject) => {
+      const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(w * scale);
+          canvas.height = Math.round(h * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.scale(scale, scale);
+          ctx.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL('image/png'));
+        } catch (e) { URL.revokeObjectURL(url); reject(e); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图表转图片失败')); };
+      img.src = url;
+    });
+  }
+  function insertChartImage(png, spec) {
+    const html = '<img class="folio-chart" src="' + png + '" alt="' + escapeHtml(spec.title || '图表') +
+      '" style="width:' + spec.width + '%" data-chart="' + escapeHtml(JSON.stringify(spec)) + '">';
+    // 从表格工具条进来的：插在这张表后面，别插进单元格里
+    if (chartInsertAfter && chartInsertAfter.parentNode) {
+      chartInsertAfter.insertAdjacentHTML('afterend', html);
+      chartInsertAfter = null;
+      return;
+    }
+    editor.focus();
+    // 弹窗里点选过输入框，选区可能已经丢了：恢复进来之前记住的那段。
+    // 没有明确选区时（restoreSelection 返回 false）就追加到正文末尾 ——
+    // 不能依赖 focus() 后的默认光标，它会把图插到文章开头。
+    let hadSelection = false;
+    try { hadSelection = restoreSelection(); } catch (e) {}
+    if (hadSelection) document.execCommand('insertHTML', false, html);
+    else editor.insertAdjacentHTML('beforeend', html);
+  }
+  document.getElementById('btn-chart').addEventListener('click', () => {
+    const t = activeTableFromSelection();
+    openChartModal(t);
+  });
+  document.getElementById('chart-from-table').addEventListener('click', () => {
+    const t = (activeTable && editor.contains(activeTable)) ? activeTable : activeTableFromSelection();
+    if (!t) { chartErrorEl.textContent = '请先把光标放在要读取的表格里'; return; }
+    chartDataEl.value = chartCsvFromTable(t);
+    updateChartPreview();
+  });
+  document.getElementById('chart-insert').addEventListener('click', async () => {
+    const editingImg = chartEditingImg;
+    const spec = updateChartPreview();
+    if (!spec) return;
+    const btn = document.getElementById('chart-insert');
+    btn.disabled = true;
+    const oldLabel = btn.textContent;
+    btn.textContent = '生成中…';
+    try {
+      const png = await svgToPng(chartSVG(spec), 720, 400, 3);
+      if (editingImg && editingImg.parentNode) {
+        editingImg.src = png;
+        editingImg.setAttribute('data-chart', JSON.stringify(spec));
+        editingImg.style.width = spec.width + '%';
+        editingImg.setAttribute('alt', spec.title || '图表');
+      } else {
+        insertChartImage(png, spec);
+      }
+      chartModal.hidden = true;
+      chartEditingImg = null;
+      showToast(editingImg ? '图表已更新' : '图表已插入');
+      updateStatus();
+      renderAllAnnots();
+      saveDocsState();
+      scheduleDraftSave();
+    } catch (e) {
+      chartErrorEl.textContent = '生成图片失败：' + (e && e.message ? e.message : e);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldLabel;
+    }
+  });
+  ['chart-type', 'chart-title-input', 'chart-xlabel', 'chart-ylabel', 'chart-width', 'chart-grid', 'chart-points', 'chart-values'].forEach(id => {
+    document.getElementById(id).addEventListener('input', updateChartPreview);
+    document.getElementById(id).addEventListener('change', updateChartPreview);
+  });
+  function closeChartModal() { chartModal.hidden = true; chartEditingImg = null; chartInsertAfter = null; }
+  document.getElementById('chart-close').addEventListener('click', closeChartModal);
+  document.getElementById('chart-cancel').addEventListener('click', closeChartModal);
+  chartModal.addEventListener('mousedown', (e) => { if (e.target === chartModal) closeChartModal(); });
+  document.addEventListener('keydown', (e) => {
+    if (!chartModal.hidden && e.key === 'Escape') closeChartModal();
+  });
+  editor.addEventListener('dblclick', (e) => {
+    const img = e.target.closest && e.target.closest('img.folio-chart');
+    if (img) { e.preventDefault(); openChartForEdit(img); }
+  });
+
+  // ===== 导出前的版面检查 =====
+  // 用户要的是「导出前就知道有没有东西超出纸面」。这里同时看两处：
+  //   · 编辑器：屏幕上的表格是否比纸面宽（会提示并可在工具条里一键适配）
+  //   · PDF 预览：真正按导出参数排版后的单元格/公式是否仍然溢出
+  function layoutReport(root) {
+    const host = root || editor;
+    const avail = contentWidthOf(host);
+    const tables = Array.from(host.querySelectorAll('table'));
+    const overflowTables = tables.filter(t => t.getBoundingClientRect().width > avail + 1);
+    const wideMath = Array.from(host.querySelectorAll('.math-block')).filter(m => m.scrollWidth > m.clientWidth + 1);
+    const widePre = Array.from(host.querySelectorAll('pre')).filter(p => p.scrollWidth > p.clientWidth + 1);
+    const imgs = Array.from(host.querySelectorAll('img')).filter(i => i.getBoundingClientRect().width > avail + 1);
+    return { tables: tables.length, overflowTables: overflowTables.length, wideMath: wideMath.length, widePre: widePre.length, imgs: imgs.length };
+  }
+  function refreshPdfCheck() {
+    const el = document.getElementById('pdf-check');
+    if (!el) return;
+    const ed = layoutReport(editor);
+    const pv = layoutReport(pdfPreview);
+    let tightCells = 0;
+    pdfPreview.querySelectorAll('table').forEach(t => {
+      Array.from(t.querySelectorAll('td,th')).forEach(c => {
+        if (c.scrollWidth > c.clientWidth + 1) tightCells++;
+      });
+    });
+    const parts = [];
+    if (ed.overflowTables) parts.push('<b>' + ed.overflowTables + '</b> 个表格比纸面宽（导出时自动压到纸宽）');
+    if (pv.wideMath) parts.push('<b>' + pv.wideMath + '</b> 个超长公式（导出时自动缩小）');
+    if (pv.widePre) parts.push('<b>' + pv.widePre + '</b> 段代码（导出时自动换行）');
+    if (pv.imgs) parts.push('<b>' + pv.imgs + '</b> 张图片（导出时缩放到纸宽）');
+    if (tightCells) parts.push('<b>' + tightCells + '</b> 个单元格文字过长，会被压缩换行');
+    if (!parts.length) {
+      el.className = 'pdf-check ok';
+      el.textContent = '版面检查：未发现超出页面宽度的问题';
+    } else {
+      el.className = 'pdf-check warn';
+      el.innerHTML = '版面检查：' + parts.join(' · ');
+    }
+  }
+  let printMathZoomed = [];
+  function preparePrintLayout() {
+    printMathZoomed = [];
+    // 屏幕上的超宽表格：打印前永久转成百分比布局（导出后屏幕也保持整齐）
+    try {
+      const avail = editorContentWidth();
+      editor.querySelectorAll('table').forEach(t => {
+        if (t.getBoundingClientRect().width > avail + 1) applyTablePercentLayout(t, 100);
+      });
+      refreshTableOverflow(editor);
+    } catch (e) {}
+    // 超长公式：KaTeX 不能折行，按比例缩小到纸宽内（zoom 参与布局，打印有效）
+    try {
+      editor.querySelectorAll('.math-block').forEach(m => {
+        if (m.scrollWidth > m.clientWidth + 1 && m.clientWidth > 0) {
+          const ratio = Math.max(0.4, Math.min(1, m.clientWidth / m.scrollWidth));
+          printMathZoomed.push([m, m.style.zoom]);
+          m.style.zoom = ratio.toFixed(3);
+        }
+      });
+    } catch (e) {}
+  }
+  function restorePrintMath() {
+    printMathZoomed.forEach(([m, prev]) => {
+      if (prev) m.style.zoom = prev;
+      else m.style.removeProperty('zoom');
+    });
+    printMathZoomed = [];
+  }
 
   function getCurrentMarkdown() {
     if (mode === 'source') return source.value;

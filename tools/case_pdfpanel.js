@@ -115,6 +115,32 @@ window.addEventListener('load', function () {
     t('切回白色后预览同步', bgOf(pv), 'rgb(255, 255, 255)');
     document.getElementById('pdf-cancel').click();
 
+    // ---- 版面检查：正常文档通过，超宽表格被报出来并自动适配 ----
+    editor.innerHTML = '<h1>普通文档</h1><p>短正文，不该有任何溢出。</p>';
+    renderAllAnnots();
+    document.getElementById('btn-pdf').click();
+    var checkEl = document.getElementById('pdf-check');
+    t('面板里有版面检查行', !!checkEl, true);
+    t('正常文档版面检查为通过', checkEl.className.indexOf('ok') > -1, true);
+    document.getElementById('pdf-cancel').click();
+
+    var LONG2 = 'abcdefghijklmnopqrstuvwxyz0123456789'.repeat(3);
+    var cols2 = 12;
+    var wideHead = '| ' + Array.from({ length: cols2 }, function (_, i) { return '列' + (i + 1); }).join(' | ') + ' |';
+    var wideSep = '|' + Array.from({ length: cols2 }, function () { return '---'; }).join('|') + '|';
+    var wideBody = '| ' + Array.from({ length: cols2 }, function () { return LONG2; }).join(' | ') + ' |';
+    editor.innerHTML = mdToHtml([wideHead, wideSep, wideBody].join('\n'));
+    renderAllAnnots();
+    document.getElementById('btn-pdf').click();
+    t('版面检查报出了超宽表格',
+      document.getElementById('pdf-check').textContent.indexOf('表格') > -1, true);
+    window.dispatchEvent(new Event('beforeprint'));
+    var wideT = editor.querySelector('table');
+    t('打印准备把超宽表格压回纸面',
+      wideT.getBoundingClientRect().width <= editorContentWidth() + 2, true);
+    window.dispatchEvent(new Event('afterprint'));
+    document.getElementById('pdf-cancel').click();
+
     window.print = realPrint;
     var pre = document.createElement('pre');
     pre.id = 'zz-results';
