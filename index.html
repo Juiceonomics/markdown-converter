@@ -281,6 +281,15 @@
   .editor th { background: #F6F3EC; font-weight: 600; }
   .editor img { max-width: 100%; border-radius: 6px; }
   .editor hr { border: none; border-top: 1px solid var(--hairline-strong); margin: 1.6em 0; }
+  /* 脚注：[^1] 引用与文末注释区（marked 本身不支持，由 mdToHtml 预处理生成） */
+  .editor sup.fn-ref { font-size: .72em; line-height: 0; vertical-align: super; }
+  .editor sup.fn-ref a { text-decoration: none; font-weight: 600; }
+  .editor .footnotes { margin-top: 2.2em; font-size: .88em; color: var(--ink-2); }
+  .editor .footnotes hr { margin: 0 0 1em; }
+  .editor .footnotes ol { padding-left: 1.6em; }
+  .editor .footnotes li { margin: .35em 0; line-height: 1.65; }
+  .editor .footnotes li p { margin: 0; display: inline; }
+  .editor .footnotes .fn-back { margin-left: .35em; text-decoration: none; color: var(--muted); }
   .editor ul, .editor ol { padding-left: 1.7em; }
   .editor li { margin: .3em 0; }
   .editor input[type="checkbox"] { margin-right: 6px; accent-color: var(--accent); }
@@ -707,6 +716,16 @@
     .stage { padding: 16px 10px 60px; }
     .annot-sidebar { display: none; }
     .nav-pane { display: none; }
+    /* 小屏上导航改成抽屉：以前 CSS 直接 display:none，而顶部「导航」按钮还在，
+       点了完全没反应。现在按钮能把抽屉拉出来，× 关闭。 */
+    .nav-pane[data-open] {
+      display: flex;
+      position: fixed;
+      left: 0; top: 0; bottom: 0;
+      width: min(82vw, 300px);
+      z-index: 140;
+      box-shadow: 0 0 0 100vmax rgba(27, 26, 23, .28), 8px 0 28px rgba(27, 26, 23, .18);
+    }
     .zip-tool { padding: 16px 10px 60px; }
     .zip-grid { grid-template-columns: 1fr; }
     .lib-tool { padding: 16px 10px 60px; }
@@ -1578,6 +1597,24 @@
     filter: (node) => node.nodeName === 'SPAN' && node.hasAttribute('style'),
     replacement: (content, node) => '<span style="' + node.getAttribute('style') + '">' + content + '</span>'
   });
+  // 块级样式（字号 / 缩进 / 行距）必须原样保留：
+  // 一键美化、手动设字号都是写在 p / h1 / li 的 style 上，而 turndown 默认会把
+  // 块级元素的 style 整个丢掉 —— 切一次「源码」再切回来，排版就全没了。
+  // 用 content（已转换的 Markdown）而不是 outerHTML：后者会把 KaTeX 的整棵 DOM
+  // 原样塞进 Markdown 源码。
+  // 刻意不含 LI：列表项的编号/圆点是 turndown 的 listItem 规则生成的，
+  // 抢先把 <li> 转成裸 HTML 会让它掉出 <ul>（实测输出 `<li>…</li>\n\n- …`），
+  // 结构直接坏掉。表格单元格与引用块的裸 HTML 是合法的，可以保留样式。
+  const STYLED_BLOCK = { P: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1,
+                         TD: 1, TH: 1, BLOCKQUOTE: 1 };
+  turndownService.addRule('keepStyledBlock', {
+    filter: (node) => STYLED_BLOCK[node.nodeName] && node.hasAttribute && node.hasAttribute('style'),
+    replacement: (content, node) => {
+      const tag = node.nodeName.toLowerCase();
+      const style = (node.getAttribute('style') || '').replace(/"/g, '&quot;');
+      return '\n\n<' + tag + ' style="' + style + '">' + content + '</' + tag + '>\n\n';
+    }
+  });
   turndownService.addRule('annot', {
     filter: (node) => node.classList && node.classList.contains('annot'),
     replacement: (content, node) => '<span class="annot" data-note="' + escapeHtml(node.getAttribute('data-note') || '') + '">' + content + '</span>'
@@ -1585,6 +1622,24 @@
   turndownService.addRule('math', {
     filter: (node) => node.classList && (node.classList.contains('math-inline') || node.classList.contains('math-block')),
     replacement: (content, node) => node.getAttribute('data-tex') || content
+  });
+  // 脚注转回 Markdown：否则切一次源码，[^1] 就变成普通上标「1」，文末多出一段普通列表
+  turndownService.addRule('footnoteRef', {
+    filter: (node) => node.nodeName === 'SUP' && node.classList && node.classList.contains('fn-ref'),
+    replacement: (content) => '[^' + (content || '').trim() + ']'
+  });
+  turndownService.addRule('footnoteSection', {
+    filter: (node) => node.nodeName === 'SECTION' && node.classList && node.classList.contains('footnotes'),
+    replacement: (content, node) => {
+      const items = Array.from(node.querySelectorAll('li'));
+      if (!items.length) return '';
+      const defs = items.map((li, i) => {
+        const clone = li.cloneNode(true);
+        clone.querySelectorAll('.fn-back').forEach(a => a.remove());
+        return '[^' + (i + 1) + ']: ' + (clone.textContent || '').replace(/\s+/g, ' ').trim();
+      });
+      return '\n\n' + defs.join('\n') + '\n\n';
+    }
   });
 
   document.execCommand('styleWithCSS', false, false);
@@ -1734,8 +1789,13 @@
     if (!window.katex) return;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
-        const p = node.parentNode && node.parentNode.nodeName;
-        if (['PRE', 'CODE', 'SCRIPT', 'STYLE', 'TEXTAREA'].indexOf(p) !== -1) return NodeFilter.FILTER_REJECT;
+        // 必须往上找最近的可排除祖先，不能只看直接父节点：
+        // highlight.js 会把代码包进 <span class="hljs-…">，此时文本的父节点是 SPAN，
+        // 只看父节点就会把代码块里的 $a$ 当成公式渲染掉（代码内容当场被替换）。
+        const pe = node.parentElement;
+        if (pe && pe.closest('pre, code, script, style, textarea, .math-inline, .math-block')) {
+          return NodeFilter.FILTER_REJECT;
+        }
         return NodeFilter.FILTER_ACCEPT;
       }
     });
@@ -1760,12 +1820,83 @@
       tn.parentNode.replaceChild(frag, tn);
     });
   }
+  // ===== Markdown 脚注 =====
+  // marked 不认 `[^1]` 脚注语法，会把 `[^1]: 注释` 当成链接定义：正文里的 [^1]
+  // 变成指向「注释文本」的链接（URL 里是被百分号编码的整段注释），
+  // 注释本身从页面上彻底消失 —— 导入一份带脚注的文稿就等于丢内容。
+  // 这里做一层轻量预处理：抽出定义 → 正文引用换成上标 → 文末补脚注区。
+  function extractFootnoteDefs(src) {
+    const defs = new Map();
+    const kept = [];
+    let inFence = false;
+    src.split('\n').forEach(line => {
+      if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; kept.push(line); return; }
+      if (inFence) { kept.push(line); return; }
+      const m = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$/.exec(line);
+      if (m) { defs.set(m[1], m[2]); return; }
+      kept.push(line);
+    });
+    return { src: kept.join('\n'), defs };
+  }
+  function renderFootnoteRefs(src, defs) {
+    const order = [];
+    const numOf = id => {
+      let n = order.indexOf(id);
+      if (n === -1) { order.push(id); n = order.length - 1; }
+      return n + 1;
+    };
+    let inFence = false;
+    // 行内代码不处理：按反引号切分，只改偶数段（奇数段是代码）
+    const lines = src.split('\n').map(line => {
+      if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; return line; }
+      if (inFence) return line;
+      return line.split(/(`+[^`]*`+)/).map((seg, i) => {
+        if (i % 2) return seg;
+        return seg.replace(/\[\^([^\]\s]+)\]/g, (whole, id) => {
+          if (!defs.has(id)) return whole;
+          const n = numOf(id);
+          return '<sup class="fn-ref" id="fnref-' + n + '"><a href="#fn-' + n + '">' + n + '</a></sup>';
+        });
+      }).join('');
+    });
+    // 没被正文引用到的定义也要保留，否则又变成静默丢内容
+    defs.forEach((text, id) => { if (order.indexOf(id) === -1) { numOf(id); } });
+    return { src: lines.join('\n'), order };
+  }
+  function appendFootnotes(root, defs, order) {
+    if (!order.length) return;
+    const sec = document.createElement('section');
+    sec.className = 'footnotes';
+    sec.appendChild(document.createElement('hr'));
+    const ol = document.createElement('ol');
+    order.forEach((id, i) => {
+      const li = document.createElement('li');
+      li.id = 'fn-' + (i + 1);
+      const body = document.createElement('div');
+      body.className = 'fn-body';
+      body.innerHTML = DOMPurify.sanitize(marked.parse(defs.get(id) || ''));
+      li.appendChild(body);
+      const back = document.createElement('a');
+      back.href = '#fnref-' + (i + 1);
+      back.className = 'fn-back';
+      back.setAttribute('aria-label', '返回正文');
+      back.textContent = '↩';
+      li.appendChild(document.createTextNode(' '));
+      li.appendChild(back);
+      ol.appendChild(li);
+    });
+    sec.appendChild(ol);
+    root.appendChild(sec);
+  }
   function mdToHtml(src) {
     const tmp = document.createElement('div');
+    const fn = extractFootnoteDefs(src || '');
+    const refs = renderFootnoteRefs(fn.src, fn.defs);
     // DOMPurify 消毒：允许 style（字号/颜色/高亮）、data-*、class
-    tmp.innerHTML = DOMPurify.sanitize(marked.parse(src), { ADD_ATTR: ['style'] });
+    tmp.innerHTML = DOMPurify.sanitize(marked.parse(refs.src), { ADD_ATTR: ['style'] });
     if (window.hljs) tmp.querySelectorAll('pre code').forEach(el => hljs.highlightElement(el));
     renderMath(tmp);
+    appendFootnotes(tmp, fn.defs, refs.order);
     return tmp.innerHTML;
   }
 
@@ -2211,10 +2342,38 @@
     // 空格内容会被 saveToHistory 自身的空内容判断跳过；重复内容由它的去重跳过。
     saveToHistory();
   }
+  function htmlHasContent(html) {
+    if (!html) return false;
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    return div.innerText.trim() !== '' || !!div.querySelector('img');
+  }
+  // 关标签 = 删除入口。不弹窗打断（关标签是高频操作），但内容必须先留档，
+  // 否则误点一下 × 就永久没了。归档走历史记录，用户能在「历史」里找回。
+  function archiveDocToHistory(d) {
+    if (!d || !htmlHasContent(d.html)) return false;
+    const hist = getHistory();
+    if (hist[0] && hist[0].html === d.html) return false;
+    const div = document.createElement('div');
+    div.innerHTML = d.html;
+    hist.unshift({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      html: d.html,
+      title: d.title || '未命名文档',
+      text: (div.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+      savedAt: Date.now()
+    });
+    setHistory(trimByBudget(hist, HISTORY_BUDGET_CHARS, HISTORY_MAX));
+    return true;
+  }
   function closeDoc(id) {
     const idx = docs.findIndex(d => d.id === id);
     if (idx === -1) return;
     const wasActive = id === activeDocId;
+    if (wasActive) saveActiveDoc();   // 编辑器里还没落盘的内容先写回标签
+    const closing = docs[idx];
+    const archived = archiveDocToHistory(closing);
+    if (archived) showToast('已关闭「' + (closing.title || '未命名') + '」，内容已存入历史');
     docs.splice(idx, 1);
     if (docs.length === 0) {
       // 关掉最后一个：残留空白文档
@@ -2400,12 +2559,32 @@
       setView('wordbook'); renderWords();
     }
   }
+  // 历史 / 快照恢复共用：**先把当前内容留档，再替换**。
+  // 之前是直接 editor.innerHTML = ...，下一次 saveDocsState 就会把当前标签覆盖掉；
+  // 用户点一下「打开」，正在写的东西就没了，历史里也找不到 —— 这是最危险的路径之一。
+  function restoreIntoCurrentDoc(html, file) {
+    try { saveToHistory(); } catch (e) {}   // 当前内容先入历史（空内容会自动跳过）
+    if (mode === 'source') setMode('wysiwyg');
+    editor.innerHTML = html;
+    currentFileBase = file || null;
+    const d = docById(activeDocId);
+    if (d) {
+      d.html = html;
+      d.file = currentFileBase;
+      setDocTitleIfDerivable(d, html);
+    }
+    updateStatus();
+    renderAllAnnots();
+    renderDocTabs();
+    saveDocsState();
+    saveDraft();
+    refreshBeautifyBar();
+    refreshClearBar();
+  }
   function restoreHistoryEntry(h) {
-    editor.innerHTML = h.html;
-    currentFileBase = (h.title || '').replace(/[\\/:*?"<>|]/g, '') || null;
-    updateStatus(); renderAllAnnots(); saveDraft();
+    restoreIntoCurrentDoc(h.html, (h.title || '').replace(/[\\/:*?"<>|]/g, '') || null);
     setView('editor');
-    showToast('已恢复历史：' + (h.title || '未命名'));
+    showToast('已恢复历史：' + (h.title || '未命名') + '（原内容已存入历史）');
   }
   // 键盘上下导航
   gsInput.addEventListener('keydown', (e) => {
@@ -2620,15 +2799,29 @@
   document.getElementById('split-exit').addEventListener('click', exitSplit);
   document.getElementById('split-btn').addEventListener('click', enterSplit);
 
+  // 中文 Windows 上 .md / .txt 很常见是 GBK。以前一律按 UTF-8 读，
+  // 结果整篇变乱码却能正常打开 —— 用户往往到导出时才发现。
+  // 先按严格 UTF-8 解，失败再退回 GBK（浏览器都内置了这两种解码器）。
+  function decodeTextBytes(buf) {
+    const stripBom = s => s.replace(/^﻿/, '');
+    try {
+      return { text: stripBom(new TextDecoder('utf-8', { fatal: true }).decode(buf)), enc: 'utf-8' };
+    } catch (e) {
+      try { return { text: stripBom(new TextDecoder('gbk').decode(buf)), enc: 'gbk' }; }
+      catch (e2) { return { text: stripBom(new TextDecoder('utf-8').decode(buf)), enc: 'utf-8' }; }
+    }
+  }
   function openFile(f) {
     const file = (f.name || '').replace(/\.[^.]+$/, '') || null;
     const reader = new FileReader();
     reader.onload = () => {
-      openNewDoc(mdToHtml(reader.result), file);
+      const { text, enc } = decodeTextBytes(reader.result);
+      openNewDoc(mdToHtml(text), file);
       if (mode === 'source') setMode('wysiwyg');
       saveDraft();
+      if (enc !== 'utf-8') showToast('检测到 GBK 编码，已自动转换');
     };
-    reader.readAsText(f, 'utf-8');
+    reader.readAsArrayBuffer(f);
   }
 
   document.getElementById('btn-load').addEventListener('click', () => fileInput.click());
@@ -3171,14 +3364,14 @@
   }
   editor.addEventListener('input', scheduleDraftSave);
   source.addEventListener('input', scheduleDraftSave);
-  window.addEventListener('beforeunload', () => {
-    takeSnapshot();
-    try { captureAndSaveReadPos(); } catch (e) {}
-  });
+  window.addEventListener('beforeunload', flushBeforeHide);
   // 退出前尽力落盘。IDB 是异步的，页面拆除时事务**不保证**提交，所以这只是尽力而为，
   // 不能当成保证 —— 真正的兜底仍是上面那条 800ms 自动保存。
   // 挂 pagehide 与 visibilitychange 两个口子，是因为不同浏览器的时机不一样。
   function flushBeforeHide() {
+    // 分屏时正文在 splitEditor1/2 里，主 editor 是隐藏的旧内容。
+    // 不先存分屏改动的话，关页面时那 800ms 内的编辑会连同「保存」一起丢掉。
+    try { if (view === 'split') saveSplitEdits(); } catch (e) {}
     try { saveDraft(); } catch (e) {}
     try { takeSnapshot(); } catch (e) {}
     try { saveDocsState(); } catch (e) {}
@@ -3273,7 +3466,7 @@
     const delBtn = e.target.closest('[data-del]');
     if (openBtn) {
       const h = getHistory().find(x => x.id === openBtn.dataset.open);
-      if (h) { editor.innerHTML = h.html; updateStatus(); saveDraft(); closeHistory(); showToast('已打开'); }
+      if (h) { closeHistory(); restoreHistoryEntry(h); }
     } else if (delBtn) {
       setHistory(getHistory().filter(x => x.id !== delBtn.dataset.del));
       renderHistory();
@@ -3614,22 +3807,17 @@
     if (res) {
       const s = snaps[Number(res.dataset.res)];
       if (s) {
-        editor.innerHTML = s.html;
-        currentFileBase = s.file || null;
-        // 恢复快照后同步当前标签并持久化，避免标签内容/文件名滞后
+        // 走统一入口：先把当前内容存入历史，再覆盖。恢复旧版本不该等于丢弃新内容。
+        restoreIntoCurrentDoc(s.html, s.file || null);
         const d = docById(activeDocId);
         if (d) {
-          d.html = s.html;
-          d.file = s.file || null;
           if (s.title) d.title = s.title;                       // 快照自带标题，优先还原
           else setDocTitleIfDerivable(d, s.html);
+          renderDocTabs();
+          saveDocsState();
         }
-        saveDocsState();
-        updateStatus();
-        renderAllAnnots();
-        saveDraft();
         closeVersions();
-        showToast('已恢复到该版本');
+        showToast('已恢复到该版本（原内容已存入历史）');
       }
     } else if (del) {
       setSnapshots(snaps.filter((x, i) => i !== Number(del.dataset.dels)));
@@ -4231,11 +4419,23 @@
   // ===== 导航窗格（文档大纲）=====
   const navPane = document.getElementById('nav-pane');
   const navList = document.getElementById('nav-list');
+  function isNarrowScreen() { return window.matchMedia('(max-width: 760px)').matches; }
+  function closeNav() {
+    navPane.hidden = true;
+    navPane.removeAttribute('data-open');
+  }
   document.getElementById('btn-nav').addEventListener('click', () => {
+    if (isNarrowScreen()) {
+      const open = !navPane.hasAttribute('data-open');
+      navPane.hidden = !open;
+      if (open) { navPane.setAttribute('data-open', ''); refreshNav(true); }
+      else navPane.removeAttribute('data-open');
+      return;
+    }
     navPane.hidden = !navPane.hidden;
     if (!navPane.hidden) { refreshNav(true); }
   });
-  document.getElementById('nav-close').addEventListener('click', () => { navPane.hidden = true; });
+  document.getElementById('nav-close').addEventListener('click', closeNav);
 
   // 标题元素 → 稳定锚点 id。用 WeakMap 记在内存里，不写进 DOM，
   // 避免锚点属性混进导出的 Word / HTML / 存储内容。
@@ -4902,6 +5102,8 @@
     refreshBeautifyBar();
     // 缩放控件在状态栏里，而状态栏在所有视图下都常驻，必须显式随视图隐藏
     refreshZoomCtl();
+    // 小屏抽屉导航不跨视图残留
+    if (isNarrowScreen()) closeNav();
   }
   document.querySelectorAll('.view-tab').forEach(t => t.addEventListener('click', () => setView(t.dataset.view)));
 
@@ -6239,6 +6441,9 @@ ${bodyHtml}
     if (mode === 'source') setMode('wysiwyg');
     const current = editor.innerHTML;
     if (!current.replace(/[\s　 ]+/g, '')) { showToast('内容为空，无法美化'); return false; }
+    // 美化会整篇改写排版。内存里的撤销记录一刷新就没了，所以先把「美化前」
+    // 完整存成一份版本快照 —— 之后随时能从「版本」里找回原貌。
+    try { takeSnapshot(); } catch (e) {}
     // 已存在针对该文档的撤销记录时不覆盖「最初原始」
     if (!beautifyUndo || beautifyUndo.docId !== d.id) {
       beautifyUndo = { docId: d.id, originalHtml: current, appliedHtml: '' };
